@@ -1,0 +1,173 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  BASE_COMMANDER
+  LOGISTICS_OFFICER
+}
+
+enum EquipmentCategory {
+  WEAPON
+  VEHICLE
+  AMMUNITION
+}
+
+enum TransferStatus {
+  PENDING
+  IN_TRANSIT
+  COMPLETED
+}
+
+enum AuditAction {
+  PURCHASE
+  TRANSFER
+  ASSIGNMENT
+  EXPENDITURE
+}
+
+model User {
+  id             Int          @id @default(autoincrement())
+  username       String       @unique
+  passwordHash   String
+  role           Role
+  baseId         Int?
+  base           Base?        @relation(fields: [baseId], references: [id], onDelete: SetNull)
+  purchases      Purchase[]
+  transfers      Transfer[]
+  assignments    Assignment[]
+  expenditures   Expenditure[]
+  auditLogs      AuditLog[]
+  createdAt      DateTime     @default(now())
+
+  @@index([baseId])
+}
+
+model Base {
+  id                 Int          @id @default(autoincrement())
+  name               String
+  location           String
+  users              User[]
+  assets             Asset[]
+  purchases          Purchase[]
+  sourceTransfers    Transfer[]   @relation("SourceBase")
+  destinationTransfers Transfer[] @relation("DestinationBase")
+  assignments        Assignment[]
+  expenditures       Expenditure[]
+  createdAt          DateTime     @default(now())
+}
+
+model EquipmentType {
+  id           Int           @id @default(autoincrement())
+  name         String
+  category     EquipmentCategory
+  assets       Asset[]
+  purchases    Purchase[]
+  transfers    Transfer[]
+  assignments  Assignment[]
+  expenditures Expenditure[]
+  createdAt    DateTime      @default(now())
+}
+
+model Asset {
+  id              Int           @id @default(autoincrement())
+  baseId          Int
+  equipmentTypeId Int
+  quantity        Int           @default(0)
+  base            Base          @relation(fields: [baseId], references: [id], onDelete: Cascade)
+  equipmentType   EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([baseId, equipmentTypeId])
+  @@index([baseId])
+  @@index([equipmentTypeId])
+}
+
+model Purchase {
+  id              Int           @id @default(autoincrement())
+  baseId          Int
+  equipmentTypeId Int
+  quantity        Int
+  date            DateTime      @default(now())
+  createdBy       Int
+  base            Base          @relation(fields: [baseId], references: [id])
+  equipmentType   EquipmentType @relation(fields: [equipmentTypeId], references: [id])
+  user            User          @relation(fields: [createdBy], references: [id])
+  createdAt       DateTime      @default(now())
+
+  @@index([baseId])
+  @@index([equipmentTypeId])
+  @@index([createdAt])
+}
+
+model Transfer {
+  id                Int            @id @default(autoincrement())
+  sourceBaseId      Int
+  destinationBaseId Int
+  equipmentTypeId   Int
+  quantity          Int
+  status            TransferStatus @default(COMPLETED)
+  timestamp         DateTime       @default(now())
+  initiatedBy       Int
+  sourceBase        Base           @relation("SourceBase", fields: [sourceBaseId], references: [id])
+  destinationBase   Base           @relation("DestinationBase", fields: [destinationBaseId], references: [id])
+  equipmentType     EquipmentType  @relation(fields: [equipmentTypeId], references: [id])
+  user              User           @relation(fields: [initiatedBy], references: [id])
+
+  @@index([sourceBaseId])
+  @@index([destinationBaseId])
+  @@index([equipmentTypeId])
+  @@index([timestamp])
+}
+
+model Assignment {
+  id              Int           @id @default(autoincrement())
+  baseId          Int
+  equipmentTypeId Int
+  personnelName   String
+  quantity        Int
+  assignedBy      Int
+  date            DateTime      @default(now())
+  base            Base          @relation(fields: [baseId], references: [id])
+  equipmentType   EquipmentType @relation(fields: [equipmentTypeId], references: [id])
+  user            User          @relation(fields: [assignedBy], references: [id])
+
+  @@index([baseId])
+  @@index([equipmentTypeId])
+  @@index([date])
+}
+
+model Expenditure {
+  id              Int           @id @default(autoincrement())
+  baseId          Int
+  equipmentTypeId Int
+  quantity        Int
+  date            DateTime      @default(now())
+  recordedBy      Int
+  base            Base          @relation(fields: [baseId], references: [id])
+  equipmentType   EquipmentType @relation(fields: [equipmentTypeId], references: [id])
+  user            User          @relation(fields: [recordedBy], references: [id])
+
+  @@index([baseId])
+  @@index([equipmentTypeId])
+  @@index([date])
+}
+
+model AuditLog {
+  id        Int         @id @default(autoincrement())
+  userId    Int?
+  action    AuditAction
+  details   String
+  createdAt DateTime    @default(now())
+  user      User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
+}
